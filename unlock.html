@@ -12,25 +12,46 @@
   label { display:block; font-size: 13px; font-weight: 600; margin: 22px 0 6px; }
   input { width:100%; box-sizing:border-box; padding:14px; font-size:16px; border-radius:14px; border:1px solid #DCD8CE; background:#fff; }
   button { margin-top:14px; width:100%; padding:15px; font-size:16px; font-weight:700; color:#fff; background:#0E7C5A; border:0; border-radius:16px; }
+  button[disabled] { opacity:.55 }
   #out { display:none; margin-top:22px; background:#fff; border-radius:18px; padding:18px; text-align:center; }
   #code { font-size:26px; letter-spacing:2px; font-weight:700; font-family: ui-monospace, Menlo, monospace; }
   .hint { font-size:12px; color:#7A7A7A; margin-top:10px; }
+  .err { display:none; margin-top:14px; color:#B3261E; font-size:13px; }
 </style>
 </head>
 <body>
 <main>
   <h1>Get your Daftar unlock code</h1>
-  <p>Paste the licence key you got when you bought Daftar. The code is made here, in your browser. Nothing is sent anywhere.</p>
+  <p>Paste the licence key you got when you bought Daftar. We check it with the store first, then make your code here in the browser. The key is only sent to the store for that check.</p>
   <label for="lic">Licence key</label>
   <input id="lic" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="paste your licence key">
   <button id="go">Make my code</button>
+  <div id="err" class="err"></div>
   <div id="out"><div class="hint">Your unlock code</div><div id="code"></div>
     <div class="hint">Type it in the app: Settings, then the unlock row. Or tap it on the report screen.</div></div>
   <p class="hint">The code works on any phone, offline, with no account. Keep it with your licence key: the same key always makes the same code again.</p>
 </main>
 <script>
+/*
+  SECURITY NOTE, on purpose:
+  This page carries the same HMAC key the app uses to check codes, so anyone who
+  reads this file can rebuild it and mint codes without buying. That weakness is
+  deliberate and accepted for a 3 dollar app. The Gumroad check below means a
+  random string cannot be turned into a code here, only a real purchase can.
+  The proper fix is a per-sale signature verified against a public key, which
+  needs a server or a private key we cannot ship inside an APK.
+*/
+const PRODUCT_PERMALINK = ""; // filled when the Gumroad product exists
 const K = "2605f408b8ff987dd0cd4c3e9877ef7c30f23b028bf7b3ba43914a06efbc0d58";
 const C = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const err = document.getElementById("err");
+function fail(msg) { err.textContent = msg; err.style.display = "block"; document.getElementById("out").style.display = "none"; }
+async function licensed(lic) {
+  const body = new URLSearchParams({ product_permalink: PRODUCT_PERMALINK, license_key: lic });
+  const r = await fetch("https://api.gumroad.com/v2/licenses/verify", { method: "POST", body: body });
+  const j = await r.json().catch(function () { return null; });
+  return !!(j && j.success === true);
+}
 async function make(lic) {
   const enc = new TextEncoder();
   const d = await crypto.subtle.digest("SHA-256", enc.encode(lic.trim()));
@@ -49,10 +70,20 @@ async function make(lic) {
   return out.match(/.{4}/g).join("-");
 }
 document.getElementById("go").onclick = async function () {
+  const btn = this;
   const lic = document.getElementById("lic").value.trim();
+  err.style.display = "none";
   if (!lic) return;
-  document.getElementById("code").textContent = await make(lic);
-  document.getElementById("out").style.display = "block";
+  if (!PRODUCT_PERMALINK) { fail("The purchase page is not connected yet. Please try again later."); return; }
+  btn.disabled = true;
+  try {
+    const ok = await licensed(lic);
+    if (!ok) { fail("That licence key is not valid. Check the key from your purchase email."); return; }
+    document.getElementById("code").textContent = await make(lic);
+    document.getElementById("out").style.display = "block";
+  } catch (e) {
+    fail("Could not reach the store just now. Try again in a minute.");
+  } finally { btn.disabled = false; }
 };
 </script>
 </body>
