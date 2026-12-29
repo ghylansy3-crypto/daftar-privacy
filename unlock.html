@@ -41,13 +41,13 @@
   The proper fix is a per-sale signature verified against a public key, which
   needs a server or a private key we cannot ship inside an APK.
 */
-const PRODUCT_PERMALINK = ""; // filled when the Gumroad product exists
+const PRODUCT_ID = "EildNvXbUr1rRDn92oc3w==";
 const K = "2605f408b8ff987dd0cd4c3e9877ef7c30f23b028bf7b3ba43914a06efbc0d58";
 const C = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const err = document.getElementById("err");
 function fail(msg) { err.textContent = msg; err.style.display = "block"; document.getElementById("out").style.display = "none"; }
 async function licensed(lic) {
-  const body = new URLSearchParams({ product_permalink: PRODUCT_PERMALINK, license_key: lic });
+  const body = new URLSearchParams({ product_id: PRODUCT_ID, license_key: lic });
   const r = await fetch("https://api.gumroad.com/v2/licenses/verify", { method: "POST", body: body });
   const j = await r.json().catch(function () { return null; });
   return !!(j && j.success === true);
@@ -74,7 +74,6 @@ document.getElementById("go").onclick = async function () {
   const lic = document.getElementById("lic").value.trim();
   err.style.display = "none";
   if (!lic) return;
-  if (!PRODUCT_PERMALINK) { fail("The purchase page is not connected yet. Please try again later."); return; }
   btn.disabled = true;
   try {
     const ok = await licensed(lic);
